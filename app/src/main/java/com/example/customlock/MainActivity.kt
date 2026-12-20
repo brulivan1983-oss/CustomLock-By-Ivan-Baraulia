@@ -1,4 +1,108 @@
-RelativeLayout.LayoutParams.WRAP_CONTENT
+package com.example.customlock
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.Typeface
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.text.InputType
+import android.view.MotionEvent
+import android.widget.*
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import java.io.File
+import java.io.FileOutputStream
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var previewBg: ImageView
+    private lateinit var previewClock: TextClock
+
+    private val pickImageLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        uri?.let {
+            try {
+                val inputStream = contentResolver.openInputStream(it)
+                val wpFile = File(filesDir, "custom_wallpaper.jpg")
+                FileOutputStream(wpFile).use { output ->
+                    inputStream?.copyTo(output)
+                }
+                inputStream?.close()
+                previewBg.setImageBitmap(BitmapFactory.decodeFile(wpFile.absolutePath))
+                Toast.makeText(this, "Обои сохранены!", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(this, "Ошибка загрузки обоев", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+@SuppressLint("ClickableViewAccessibility")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val prefs = getSharedPreferences("lock_prefs", Context.MODE_PRIVATE)
+
+        val root = RelativeLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+        }
+
+        previewBg = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            layoutParams = RelativeLayout.LayoutParams(
+                RelativeLayout.LayoutParams.MATCH_PARENT,
+                RelativeLayout.LayoutParams.MATCH_PARENT
+            )
+            val wpFile = File(filesDir, "custom_wallpaper.jpg")
+            if (wpFile.exists()) {
+                setImageBitmap(BitmapFactory.decodeFile(wpFile.absolutePath))
+            }
+        }
+        root.addView(previewBg)
+
+        var dX = 0f
+        var dY = 0f
+
+        previewClock = TextClock(this).apply {
+            format24Hour = "HH:mm"
+            textSize = prefs.getFloat("clock_size", 72f)
+            setTextColor(prefs.getInt("clock_color", Color.WHITE))
+            typeface = getFontByIndex(prefs.getInt("clock_font", 0))
+            x = prefs.getFloat("clock_x", 150f)
+            y = prefs.getFloat("clock_y", 250f)
+
+            setOnTouchListener { view, event ->
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        dX = view.x - event.rawX
+                        dY = view.y - event.rawY
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val newX = event.rawX + dX
+                        val newY = event.rawY + dY
+                        view.x = newX
+                        view.y = newY
+                        prefs.edit()
+                            .putFloat("clock_x", newX)
+                            .putFloat("clock_y", newY)
+                            .apply()
+                        true
+                    }
+                    else -> false
+                }
+            }
+        }
+        root.addView(previewClock)
+val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(32, 24, 32, 32)
+            setBackgroundColor(Color.parseColor("#B3000000"))
+            layoutParams = RelativeLayout.LayoutParams(
+                RelativeLayout.LayoutParams.MATCH_PARENT,
+                RelativeLayout.LayoutParams.WRAP_CONTENT
             ).apply { addRule(RelativeLayout.ALIGN_PARENT_BOTTOM) }
         }
 
@@ -55,8 +159,7 @@ RelativeLayout.LayoutParams.WRAP_CONTENT
             })
         }
         controls.addView(sizeSeek)
-
-        val pinInput = EditText(this).apply {
+val pinInput = EditText(this).apply {
             hint = "PIN-код (например, 1234)"
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
             setTextColor(Color.WHITE)
